@@ -10,6 +10,7 @@ older flat ``agent/redact_*.py`` siblings stay until touched. New redaction topi
   password) in output as it streams, before any output cap can cut a value in two.
 - ``prefix_matcher``: compiles the key-prefix patterns.
 - ``gates``: the exact pre-gates that skip a pattern which cannot match a text.
+- ``header_names``: which HTTP header names carry an API key, for every place that masks by name.
 - ``url``: decides whether a URL a tool is about to open (web_extract, browser_exec) carries a key.
 - ``review_copy``: the flagged command as the smart-approval reviewer reads it.
 
