@@ -7,7 +7,7 @@ import { IncrementalSpeechSentenceBuffer } from '@/lib/speech-text'
 import { syncSttLease, VOICE_INPUT_LEASE } from '@/lib/stt-lease'
 import { startThinkingSound, stopThinkingSound } from '@/lib/thinking-sound'
 import { cachedVoiceAck, warmVoiceAcks } from '@/lib/voice-ack-cache'
-import { audibleSpeechBetween } from '@/lib/voice-audible-speech'
+import { audibleSpeechBetween, markSpeechAudible } from '@/lib/voice-audible-speech'
 import { monitorSpeechDuringPlayback } from '@/lib/voice-barge-in'
 import { fetchVoiceClientConfigFor } from '@/lib/voice-client-direct'
 import {
@@ -25,6 +25,7 @@ import { isVoiceStopCommand, isVoiceTaskCancel } from '@/lib/voice-stop-word'
 import { createVoiceTurnClock, type VoiceTurnClock } from '@/lib/voice-timing'
 import { isTtsEcho, MIN_FRAGMENT_LENGTH_FOR_ECHO } from '@/lib/voice-tts-echo'
 import { notify, notifyError } from '@/store/notifications'
+import { repeatsCard, spokenChoice, unclearChoice } from '@/store/spoken-choice'
 import { $voicePlayback } from '@/store/voice-playback'
 import { $bargeInEnabled, $bargeInThresholdMultiplier, $voiceSilenceMs } from '@/store/voice-prefs'
 import type { VoicePrompts } from '@/store/voice-prompts'
@@ -234,6 +235,80 @@ function whenCallCannotSpeak(call: { current: Conversation | null }): void {
     .catch(() => undefined)
 }
 
+/** The card read aloud (its key). `again`: an answer to it picked nothing, so it is read once more. */
+interface AskedCard {
+  again: boolean
+  key: null | string
+}
+
+/** The echo of a card can be transcribed this long after it was heard. */
+const CARD_ECHO_WINDOW_MS = 5_000
+
+/** The pending card, once it was read aloud. */
+function askedPrompt(prompts: undefined | VoicePrompts, asked: AskedCard) {
+  const prompt = prompts?.pending() ?? null
+
+  return prompt && prompt.key === asked.key ? prompt : null
+}
+
+/** What to say for the pending card when it was not read yet or must be read again; now `asked`. */
+function cardToRead(prompts: undefined | VoicePrompts, asked: { current: AskedCard }): null | string {
+  const prompt = prompts?.pending() ?? null
+  const again = prompt?.key === asked.current.key
+
+  if (!prompts || !prompt || (again && !asked.current.again)) {
+    return null
+  }
+
+  asked.current = { again: false, key: prompt.key }
+
+  return prompts.speech(prompt, again)
+}
+
+/** Read a card aloud. A relayed voice does not say which text its audio is, so the echo check gets it
+ *  here, from the first sound on. */
+async function readCard(speech: string, owner: OwnerScope): Promise<void> {
+  let ended = () => {}
+
+  try {
+    await playSpeechText(speech, {
+      ...owner,
+      onFirstAudio: () => {
+        ended = markSpeechAudible(speech)
+      },
+      source: 'voice-conversation'
+    })
+  } finally {
+    ended()
+  }
+}
+
+/** Hermes heard itself: the reply (`likeReply`, a loose match), or the question card it was reading. For
+ *  that card the match is exact: "Cancel please" is close to its text, and an answer. */
+function hearsItself(transcript: string, likeReply: boolean, prompts: undefined | VoicePrompts, asked: AskedCard): boolean {
+  const prompt = askedPrompt(prompts, asked)
+
+  if (prompt?.kind !== 'clarify') {
+    return likeReply
+  }
+
+  const { choices } = prompt
+  const now = Date.now()
+
+  if (repeatsCard(transcript, audibleSpeechBetween(now - CARD_ECHO_WINDOW_MS, now), choices)) {
+    return true
+  }
+
+  return likeReply && spokenChoice(transcript, choices) === null && !unclearChoice(transcript, choices)
+}
+
+/** A stop phrase, unless it names an option of the card asked aloud ("Cancel" of Cancel / Send). */
+function stopsChat(transcript: string, prompts: undefined | VoicePrompts, asked: AskedCard): boolean {
+  return (
+    isVoiceStopCommand(transcript) && spokenChoice(transcript, askedPrompt(prompts, asked)?.choices ?? []) === null
+  )
+}
+
 export function useVoiceConversation({
   activeToolLabel,
   asideRows,
@@ -321,19 +396,26 @@ export function useVoiceConversation({
   onAsideRef.current = onAside
   const voicePromptsRef = useRef(voicePrompts)
   voicePromptsRef.current = voicePrompts
-  // The card asked aloud (its key): the next utterance answers it.
-  const askedPromptRef = useRef<null | string>(null)
+  // The card asked aloud: the next utterance answers it.
+  const askedPromptRef = useRef<AskedCard>({ again: false, key: null })
 
   /** The utterance answers the card asked aloud: true when it did (nothing else may use it). */
   const answerAskedPrompt = useCallback(async (transcript: string): Promise<boolean> => {
     const prompts = voicePromptsRef.current
-    const prompt = prompts?.pending() ?? null
+    const prompt = askedPrompt(prompts, askedPromptRef.current)
 
-    if (!prompts || !prompt || prompt.key !== askedPromptRef.current) {
+    if (!prompts || !prompt) {
       return false
     }
 
-    return prompts.answer(prompt, transcript).catch(() => false)
+    const answered = await prompts.answer(prompt, transcript).catch(() => false)
+
+    // Not when the next card was read meanwhile.
+    if (answered === 'again' && askedPromptRef.current.key === prompt.key) {
+      askedPromptRef.current = { again: true, key: prompt.key }
+    }
+
+    return answered !== false
   }, [])
   // The barge capture tripped while the turn was still running: its words go to that turn.
   const bargedMidTurnRef = useRef(false)
@@ -482,7 +564,7 @@ export function useVoiceConversation({
    */
   const consumeStopPhrase = useCallback(
     (transcript: string): boolean => {
-      if (!isVoiceStopCommand(transcript)) {
+      if (!stopsChat(transcript, voicePromptsRef.current, askedPromptRef.current)) {
         stopPendingRef.current = false
 
         return false
@@ -616,7 +698,9 @@ export function useVoiceConversation({
           // Silence, or the reply's own tail heard by a take that opened right
           // after it finished playing over speakers (same echo guard as a barge
           // capture): re-listen instead of submitting.
-          if (!transcript || heardOwnReply(transcript, result, takeEndedAt)) {
+          const likeReply = heardOwnReply(transcript, result, takeEndedAt)
+
+          if (!transcript || hearsItself(transcript, likeReply, voicePromptsRef.current, askedPromptRef.current)) {
             resumeAfterEmptyTake(enabledRef.current)
 
             return
@@ -965,7 +1049,7 @@ export function useVoiceConversation({
         }
 
         // A stop command said mid-task stops the task even when it also ends the chat.
-        if (isVoiceStopCommand(transcript)) {
+        if (stopsChat(transcript, voicePromptsRef.current, askedPromptRef.current)) {
           interruptTurn()
         }
 
@@ -980,7 +1064,9 @@ export function useVoiceConversation({
         // phase trigger. A transcript matching what was being spoken is
         // Hermes hearing itself — treat it as silence: no submit, and clear
         // the interruption latch so a later real turn isn't annotated.
-        if (isTtsEcho(transcript, echoSource)) {
+        const likeReply = isTtsEcho(transcript, echoSource)
+
+        if (hearsItself(transcript, likeReply, voicePromptsRef.current, askedPromptRef.current)) {
           takeVoicePlaybackInterrupted()
           resumeListening()
 
@@ -1631,23 +1717,18 @@ export function useVoiceConversation({
   }, [$ackPhase, enabled, muted, status])
 
   // A card the turn is blocked on is asked out loud once, between other speech.
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- records which card was asked (a key), not an atom mirror
   useEffect(() => {
     if (!enabled || muted) {
       return undefined
     }
 
     const timer = window.setInterval(() => {
-      const prompts = voicePromptsRef.current
-      const prompt = prompts?.pending() ?? null
+      const speech = $voicePlayback.get().status === 'speaking' ? null : cardToRead(voicePromptsRef.current, askedPromptRef)
 
-      if (!prompts || !prompt || prompt.key === askedPromptRef.current || $voicePlayback.get().status === 'speaking') {
-        return
+      if (speech !== null) {
+        ackGate.stopWatching()
+        void readCard(speech, ownerRef.current)
       }
-
-      askedPromptRef.current = prompt.key
-      ackGate.stopWatching()
-      void playSpeechText(prompts.speech(prompt), { ...ownerRef.current, source: 'voice-conversation' })
     }, VOICE_PROMPT_POLL_MS)
 
     return () => window.clearInterval(timer)
