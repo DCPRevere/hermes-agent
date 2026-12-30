@@ -74,7 +74,7 @@ it('gives a compact row its full path and actions, on the machine that owns the 
 it('offers a link its URL, never a download, and leaves wider tables without the menu', async () => {
   mount([item('link', 'https://example.com/guide', 'design')])
   expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull()
-  expect(screen.getAllByRole('columnheader')).toHaveLength(4)
+  expect(screen.getAllByRole('columnheader')).toHaveLength(5)
   cleanup()
 
   $widthClass.set('compact')
