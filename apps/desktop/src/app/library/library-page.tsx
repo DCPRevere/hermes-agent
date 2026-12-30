@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { normalize } from '@/lib/text'
+import type { SavedSearch } from '@/store/library-keep'
 
 import { ARTIFACT_FILTERS, type ArtifactFilter, type ArtifactRecord } from '../artifacts/artifact-utils'
 import type { IndexedChat } from '../artifacts/item-index-snapshot'
@@ -35,9 +36,11 @@ import { useLibraryCopy } from './library-copy'
 import { filePreviewKind } from './library-file-kind'
 import { forgetImageReads } from './library-image-reads'
 import { ItemPreview, usePreviewedItem } from './library-item-preview'
+import { CollectionDialog, KeepEmptyState, KeepViewBar, SavedMenu } from './library-keep'
 import { useLibraryPreviewCopy } from './library-preview-copy'
 import { usePreviewBeside } from './library-preview-parts'
 import { useItemIndex } from './use-item-index'
+import { LibraryKeepContext, useLibraryKeep } from './use-library-keep'
 
 const IMAGE_PAGE = 24
 const TABLE_PAGE = 100
@@ -170,6 +173,8 @@ function LibraryBody({
 interface LibraryStateProps {
   body: ReactNode
   error: unknown
+  /** Items the index holds, whichever list is shown. */
+  indexed: number
   loading: boolean
   /** The search that found nothing ('' when none is typed). */
   noMatches: string
@@ -179,7 +184,7 @@ interface LibraryStateProps {
 
 /** What the stage shows under its header: the error (over whatever was found before), the first
  *  load's skeleton, an empty or no-match state, or the items. */
-function LibraryState({ body, error, loading, noMatches, onRetry, shown }: LibraryStateProps) {
+function LibraryState({ body, error, indexed, loading, noMatches, onRetry, shown }: LibraryStateProps) {
   const copy = useLibraryCopy()
 
   return (
@@ -206,7 +211,10 @@ function LibraryState({ body, error, loading, noMatches, onRetry, shown }: Libra
         (noMatches ? (
           <EmptyState description={copy.noMatchesDescription(noMatches)} title={copy.noMatchesTitle} />
         ) : (
-          <EmptyState description={copy.emptyDescription} title={copy.emptyTitle} />
+          <KeepEmptyState
+            fallback={<EmptyState description={copy.emptyDescription} title={copy.emptyTitle} />}
+            indexed={indexed}
+          />
         ))
       )}
     </>
@@ -238,13 +246,14 @@ export function LibraryPage(props: ComponentProps<'section'>) {
   const searchRef = useRef<HTMLInputElement>(null)
   // Where the list was when the preview opened: it returns there when the preview closes.
   const returnTo = useRef<{ id: string; top: number } | null>(null)
-  const { chats, items, refresh: checkIndex } = index
+  const { chats, context: keep, items, kinds, missing } = useLibraryKeep(index, searchRef)
+  const { noteOpened, setView } = keep
 
   const refreshItems = useCallback(() => {
     forgetImageReads()
 
-    return checkIndex()
-  }, [checkIndex])
+    return index.refresh()
+  }, [index.refresh])
 
   useEffect(() => forgetImageReads, [])
   useRefreshHotkey(() => void refreshItems())
@@ -276,6 +285,16 @@ export function LibraryPage(props: ComponentProps<'section'>) {
     Math.ceil((tab === 'image' ? images : rows).length / (tab === 'image' ? IMAGE_PAGE : TABLE_PAGE))
   )
 
+  const indexed = useMemo(() => {
+    const perKind: Record<ArtifactFilter, number> = { all: index.items.length, image: 0, file: 0, link: 0 }
+
+    for (const item of index.items) {
+      perKind[item.kind]++
+    }
+
+    return perKind
+  }, [index.items])
+
   const page = Math.min(pages[tab], pageCount)
   const previewed = usePreviewedItem(preview, images, rows)
   const beside = usePreviewBeside() && previewed !== null
@@ -288,8 +307,9 @@ export function LibraryPage(props: ComponentProps<'section'>) {
     (item: ArtifactRecord) => {
       returnTo.current = { id: item.id, top: scrollNode?.scrollTop ?? 0 }
       setPreview(item.id)
+      noteOpened(item)
     },
-    [scrollNode]
+    [noteOpened, scrollNode]
   )
 
   // The previewed item left the list (a refresh dropped its chat): close it here, so neither view
@@ -346,6 +366,17 @@ export function LibraryPage(props: ComponentProps<'section'>) {
     }
   }, [beside, preview, scrollNode])
 
+  const openSearch = useCallback(
+    ({ query: text, tab: kind, view }: SavedSearch) => {
+      closePreview()
+      setView(view)
+      setTab(kind)
+      setSearchText(text)
+      setPages({ all: 1, image: 1, file: 1, link: 1 })
+    },
+    [closePreview, setTab, setView]
+  )
+
   const openChat = useCallback(
     (item: ArtifactRecord) => openItemChat(item, chatOfItem(chats, item), navigate),
     [chats, navigate]
@@ -365,12 +396,14 @@ export function LibraryPage(props: ComponentProps<'section'>) {
         return
       }
 
+      noteOpened(item)
       void openFileItem(item, chatOfItem(chats, item))
     },
-    [chats, openPreview]
+    [chats, noteOpened, openPreview]
   )
 
-  const loading = items.length === 0 && (index.checkedAt === null || index.refreshing) && !index.error
+  const loading =
+    index.items.length === 0 && items.length === 0 && (index.checkedAt === null || index.refreshing) && !index.error
   const refresh = (
     <Tip label={index.refreshing ? copy.refreshing : copy.refresh}>
       <Button
@@ -441,7 +474,7 @@ export function LibraryPage(props: ComponentProps<'section'>) {
     />
   )
 
-  return (
+  const surface = (
     <section
       {...props}
       aria-label={t.simplifiedAgents.library}
@@ -473,11 +506,15 @@ export function LibraryPage(props: ComponentProps<'section'>) {
             title={t.simplifiedAgents.library}
           >
             {search}
+            <SavedMenu onSearch={openSearch} search={{ query: searchText, tab }} />
             {refresh}
           </PageStickyBar>
+          <KeepViewBar missing={missing} />
           <LibraryState
             body={body}
             error={index.error}
+            indexed={indexed[tab]}
+            listed={kinds[tab]}
             loading={loading}
             noMatches={query ? searchText : ''}
             onRetry={() => void refreshItems()}
@@ -488,6 +525,9 @@ export function LibraryPage(props: ComponentProps<'section'>) {
 
       {/* One element in both places: moving the preview would reload its document and restart its clip. */}
       {previewView && <div {...previewContainer(beside, previewCopy.pane)}>{previewView}</div>}
+      <CollectionDialog />
     </section>
   )
+
+  return <LibraryKeepContext value={keep}>{surface}</LibraryKeepContext>
 }

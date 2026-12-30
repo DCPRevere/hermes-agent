@@ -18,8 +18,11 @@ import { PageCard } from '../redesign/page-section'
 import { chatOfItem, itemOwner } from './library-actions'
 import { type LibraryCopy, useLibraryCopy } from './library-copy'
 import { readImageOnce } from './library-image-reads'
+import { KeepItemMenu } from './library-keep'
+import { useLibraryKeepCopy } from './library-keep-copy'
 import { LibraryRowMenu } from './library-row-menu'
 import { ShowItemInFolder } from './show-item-in-folder'
+import { useLibraryKeepContext } from './use-library-keep'
 
 export const formatItemTime = (timestamp: number) => fmtDayTime.format(new Date(timestamp))
 
@@ -138,7 +141,10 @@ export function ImageGrid({ chats, items, onOpen }: ImageGridProps) {
   return (
     <div className="library-grid">
       {items.map(item => (
-        <ImageCard chat={chatOfItem(chats, item)} item={item} key={item.id} onOpen={onOpen} />
+        <div className="library-card-frame" key={item.id}>
+          <ImageCard chat={chatOfItem(chats, item)} item={item} onOpen={onOpen} />
+          <KeepItemMenu item={item} />
+        </div>
       ))}
     </div>
   )
@@ -182,6 +188,8 @@ const ItemTableRow = memo(function ItemTableRow({
   onOpenChat
 }: ItemTableRowProps) {
   const link = item.kind === 'link'
+  const keep = useLibraryKeepContext()
+  const noteOpened = () => keep?.noteOpened(item)
 
   return (
     <tr>
@@ -190,7 +198,7 @@ const ItemTableRow = memo(function ItemTableRow({
       </td>
       <td className="library-col-name">
         {link ? (
-          <ExternalLink className="library-row-open" href={item.href} title={item.value}>
+          <ExternalLink className="library-row-open" href={item.href} onClick={noteOpened} title={item.value}>
             <LinkName item={item} />
           </ExternalLink>
         ) : (
@@ -203,7 +211,12 @@ const ItemTableRow = memo(function ItemTableRow({
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate">
             {link ? (
-              <ExternalLink className="library-url hover:underline" href={item.href} title={item.value}>
+              <ExternalLink
+                className="library-url hover:underline"
+                href={item.href}
+                onClick={noteOpened}
+                title={item.value}
+              >
                 {hostPathLabel(item.value)}
               </ExternalLink>
             ) : (
@@ -227,6 +240,9 @@ const ItemTableRow = memo(function ItemTableRow({
           <span className="library-chat-date">{formatItemTime(item.timestamp)}</span>
         </button>
       </td>
+      <td className="library-col-keep">
+        <KeepItemMenu item={item} />
+      </td>
       {compact && (
         <td className="library-col-menu">
           <LibraryRowMenu chat={chat} item={item} onOpenChat={onOpenChat} />
@@ -239,6 +255,7 @@ const ItemTableRow = memo(function ItemTableRow({
 export function ItemTable({ chats, filter, items, onOpen, onOpenChat }: ItemTableProps) {
   const copy = useLibraryCopy()
   const compact = useStore($widthClass) === 'compact'
+  const { organize } = useLibraryKeepCopy()
 
   return (
     <PageCard className="library-table-card">
@@ -249,6 +266,7 @@ export function ItemTable({ chats, filter, items, onOpen, onOpenChat }: ItemTabl
             <th className="library-col-name">{copy.columns.name}</th>
             <th className="library-col-location">{locationHeader(filter, copy)}</th>
             <th className="library-col-chat">{copy.columns.chat}</th>
+            <th aria-label={organize} className="library-col-keep" />
             {compact && (
               <th className="library-col-menu">
                 <span className="sr-only">{copy.columns.actions}</span>
