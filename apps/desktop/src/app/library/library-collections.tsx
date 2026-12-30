@@ -19,6 +19,7 @@ import { chatOfItem, itemOwner } from './library-actions'
 import { canAttachLibraryItem } from './library-attach'
 import { type LibraryCopy, useLibraryCopy } from './library-copy'
 import { LibraryRowMenu } from './library-row-menu'
+import { LibrarySelectBox } from './library-selection'
 import { ShowItemInFolder } from './show-item-in-folder'
 
 export const formatItemTime = (timestamp: number) => fmtDayTime.format(new Date(timestamp))
@@ -99,15 +100,18 @@ interface ImageCardProps {
 /** 1163:18113: the thumbnail, the file name, then "chat · date". */
 export const ImageCard = memo(function ImageCard({ chat, item, onOpen }: ImageCardProps) {
   return (
-    <button className="library-card" data-library-id={item.id} onClick={() => onOpen(item)} type="button">
-      <ItemThumb chat={chat} className="library-card-thumb" item={item} />
-      <span className="library-card-meta">
-        <span className="library-card-name">{item.label}</span>
-        <span className="library-card-sub">
-          {chat?.title ?? item.sessionTitle} · {formatItemTime(item.timestamp)}
+    <div className="library-card-slot">
+      <button className="library-card" data-library-id={item.id} onClick={() => onOpen(item)} type="button">
+        <ItemThumb chat={chat} className="library-card-thumb" item={item} />
+        <span className="library-card-meta">
+          <span className="library-card-name">{item.label}</span>
+          <span className="library-card-sub">
+            {chat?.title ?? item.sessionTitle} · {formatItemTime(item.timestamp)}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+      <LibrarySelectBox item={item} />
+    </div>
   )
 })
 
@@ -175,6 +179,7 @@ const ItemTableRow = memo(function ItemTableRow({
   return (
     <tr>
       <td className="library-col-tag">
+        <LibrarySelectBox item={item} />
         <span className="library-tag">{itemTypeTag(item)}</span>
       </td>
       <td className="library-col-name">

@@ -35,6 +35,7 @@ import { ImageGrid, ItemTable, Pager } from './library-collections'
 import { useLibraryCopy } from './library-copy'
 import { ImageLightbox, ImagePreview } from './library-image-view'
 import { MarkdownPreviewView } from './library-markdown-view'
+import { LibrarySelectionScope, useLibrarySelection } from './library-selection'
 import { useItemIndex } from './use-item-index'
 
 const IMAGE_PAGE = 24
@@ -258,6 +259,7 @@ export function LibraryPage(props: ComponentProps<'section'>) {
   // Preview replaces the list, so its original button won't survive the round trip.
   const returnTo = useRef<{ id: string; top: number } | null>(null)
   const { chats, items } = index
+  const selection = useLibrarySelection(items, chats)
 
   useRefreshHotkey(() => void index.refresh())
 
@@ -399,19 +401,21 @@ export function LibraryPage(props: ComponentProps<'section'>) {
   )
 
   const body = (
-    <LibraryBody
-      chats={chats}
-      images={images}
-      onAttach={attach}
-      onOpenChat={openChat}
-      onOpenImage={openPreview}
-      onOpenItem={openItem}
-      onPage={next => setPages(current => ({ ...current, [tab]: next }))}
-      onTab={setTab}
-      page={page}
-      rows={rows}
-      tab={tab}
-    />
+    <LibrarySelectionScope selection={selection}>
+      <LibraryBody
+        chats={chats}
+        images={images}
+        onAttach={attach}
+        onOpenChat={openChat}
+        onOpenImage={openPreview}
+        onOpenItem={openItem}
+        onPage={next => setPages(current => ({ ...current, [tab]: next }))}
+        onTab={setTab}
+        page={page}
+        rows={rows}
+        tab={tab}
+      />
+    </LibrarySelectionScope>
   )
 
   const viewImage =
