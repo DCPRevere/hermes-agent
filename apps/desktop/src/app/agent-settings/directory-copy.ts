@@ -6,6 +6,8 @@ interface AgentDirectoryCopy {
   addSection: string
   createAgent: string
   importAgent: string
+  /** Under "AI accounts & keys". */
+  providersMeta: string
   sectionDialog: {
     create: string
     helper: string
@@ -16,6 +18,7 @@ interface AgentDirectoryCopy {
 
 const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
   en: {
+    providersMeta: 'Each agent has its own keys and custom endpoints. Choose the agent in Settings.',
     addSection: 'Add section',
     importAgent: 'Import agent from file…',
     createAgent: 'Create agent',
@@ -28,6 +31,8 @@ const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
     }
   },
   fr: {
+    providersMeta:
+      'Chaque agent a ses propres clés et points de terminaison personnalisés. Choisissez l’agent dans les réglages.',
     addSection: 'Ajouter une section',
     importAgent: 'Importer un agent depuis un fichier…',
     createAgent: 'Créer un agent',
@@ -40,6 +45,7 @@ const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
     }
   },
   de: {
+    providersMeta: 'Jeder Agent hat eigene Schlüssel und eigene Endpunkte. Wähle den Agenten in den Einstellungen.',
     addSection: 'Abschnitt hinzufügen',
     importAgent: 'Agent aus Datei importieren…',
     createAgent: 'Agent erstellen',
@@ -52,6 +58,7 @@ const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
     }
   },
   es: {
+    providersMeta: 'Cada agente tiene sus propias claves y endpoints personalizados. Elige el agente en Ajustes.',
     addSection: 'Añadir sección',
     importAgent: 'Importar agente desde archivo…',
     createAgent: 'Crear agente',
@@ -64,6 +71,7 @@ const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
     }
   },
   ja: {
+    providersMeta: 'キーとカスタムエンドポイントはエージェントごとに異なります。設定でエージェントを選んでください。',
     addSection: 'セクションを追加',
     importAgent: 'ファイルからエージェントを読み込む…',
     createAgent: 'エージェントを作成',
@@ -76,6 +84,7 @@ const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
     }
   },
   zh: {
+    providersMeta: '每个智能体都有自己的密钥和自定义端点。请在设置中选择智能体。',
     addSection: '添加分区',
     importAgent: '从文件导入智能体…',
     createAgent: '创建智能体',
@@ -87,6 +96,7 @@ const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
     }
   },
   'zh-hant': {
+    providersMeta: '每個智慧體都有自己的金鑰和自訂端點。請在設定中選擇智慧體。',
     addSection: '新增分區',
     importAgent: '從檔案匯入智慧體…',
     createAgent: '建立智慧體',
@@ -98,6 +108,7 @@ const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
     }
   },
   ru: {
+    providersMeta: 'У каждого агента свои ключи и эндпоинты. Выберите агента в настройках.',
     addSection: 'Добавить раздел',
     importAgent: 'Импортировать агента из файла…',
     createAgent: 'Создать агента',
@@ -110,6 +121,7 @@ const COPY: Record<BundledLocale, AgentDirectoryCopy> = {
     }
   },
   ar: {
+    providersMeta: 'لكل وكيل مفاتيحه ونقاط نهايته المخصصة. اختر الوكيل من الإعدادات.',
     addSection: 'إضافة قسم',
     importAgent: 'استيراد وكيل من ملف…',
     createAgent: 'إنشاء وكيل',
