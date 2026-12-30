@@ -173,18 +173,21 @@ function LibraryBody({
 interface LibraryStateProps {
   body: ReactNode
   error: unknown
-  /** Items the index holds, whichever list is shown. */
+  /** The shown kind's items the index holds, hidden ones included. */
   indexed: number
+  /** The shown kind's items the view's list names, hidden ones included. */
+  listed: number
   loading: boolean
   /** The search that found nothing ('' when none is typed). */
   noMatches: string
   shown: number
+  tab: ArtifactFilter
   onRetry: () => void
 }
 
 /** What the stage shows under its header: the error (over whatever was found before), the first
  *  load's skeleton, an empty or no-match state, or the items. */
-function LibraryState({ body, error, indexed, loading, noMatches, onRetry, shown }: LibraryStateProps) {
+function LibraryState({ body, error, indexed, listed, loading, noMatches, onRetry, shown, tab }: LibraryStateProps) {
   const copy = useLibraryCopy()
 
   return (
@@ -214,6 +217,8 @@ function LibraryState({ body, error, indexed, loading, noMatches, onRetry, shown
           <KeepEmptyState
             fallback={<EmptyState description={copy.emptyDescription} title={copy.emptyTitle} />}
             indexed={indexed}
+            listed={listed}
+            tab={tab}
           />
         ))
       )}
@@ -248,12 +253,13 @@ export function LibraryPage(props: ComponentProps<'section'>) {
   const returnTo = useRef<{ id: string; top: number } | null>(null)
   const { chats, context: keep, items, kinds, missing } = useLibraryKeep(index, searchRef)
   const { noteOpened, setView } = keep
+  const checkIndex = index.refresh
 
   const refreshItems = useCallback(() => {
     forgetImageReads()
 
-    return index.refresh()
-  }, [index.refresh])
+    return checkIndex()
+  }, [checkIndex])
 
   useEffect(() => forgetImageReads, [])
   useRefreshHotkey(() => void refreshItems())
@@ -519,6 +525,7 @@ export function LibraryPage(props: ComponentProps<'section'>) {
             noMatches={query ? searchText : ''}
             onRetry={() => void refreshItems()}
             shown={images.length + rows.length}
+            tab={tab}
           />
         </div>
       )}
