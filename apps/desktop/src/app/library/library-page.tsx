@@ -29,6 +29,7 @@ import { useRouteEnumParam } from '../hooks/use-route-enum-param'
 import { PageHeader, PageHeaderSentinel, PageStickyBar, PageTabs, usePageStickyTitle } from '../redesign/page-header'
 import { PageCard, PageSection, PageSectionHeader } from '../redesign/page-section'
 
+import { ItemSourceDialog } from './item-source-dialog'
 import { chatOfItem, downloadItem, openFileItem, openItemChat } from './library-actions'
 import { ImageGrid, ItemTable, Pager } from './library-collections'
 import { useLibraryCopy } from './library-copy'
@@ -350,6 +351,26 @@ export function LibraryPage(props: ComponentProps<'section'>) {
     [chats, openPreview]
   )
 
+  // An item picked in another's details: list its own kind unfiltered, so its preview has a place.
+  const openRelated = useCallback(
+    (item: ArtifactRecord) => {
+      const listed = items.find(entry => entry.id === item.id)
+
+      if (!listed || (item.kind !== 'image' && !isMarkdownItem(item))) {
+        void openFileItem(item, chatOfItem(chats, item))
+
+        return
+      }
+
+      const next = tab === 'all' ? tab : item.kind
+
+      setQueries(current => ({ ...current, [next]: '' }))
+      setTab(next)
+      openPreview(listed)
+    },
+    [chats, items, openPreview, setTab, tab]
+  )
+
   const loading = items.length === 0 && (index.checkedAt === null || index.refreshing) && !index.error
   const refresh = (
     <Tip label={index.refreshing ? copy.refreshing : copy.refresh}>
@@ -473,6 +494,8 @@ export function LibraryPage(props: ComponentProps<'section'>) {
           returnFocus={enlargeRef}
         />
       )}
+
+      <ItemSourceDialog chats={chats} onOpen={openRelated} />
     </section>
   )
 }

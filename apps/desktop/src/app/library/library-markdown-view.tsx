@@ -15,6 +15,7 @@ import { fmtDateTime } from '@/lib/time'
 import type { ArtifactRecord } from '../artifacts/artifact-utils'
 import type { IndexedChat } from '../artifacts/item-index-snapshot'
 
+import { ItemSourceButton } from './item-source-button'
 import { chatOfItem, itemOwner } from './library-actions'
 import { useLibraryCopy } from './library-copy'
 import { ShowItemInFolder } from './show-item-in-folder'
@@ -178,6 +179,7 @@ export function MarkdownPreviewView({
             title={copy.copyPath}
           />
           <ShowItemInFolder chat={chat} className="size-8" item={item} />
+          <ItemSourceButton className="size-8" item={item} />
           <Tip label={copy.download}>
             <Button aria-label={copy.download} onClick={() => onDownload(item)} size="icon" variant="ghost">
               <PixelIcon name="download" />

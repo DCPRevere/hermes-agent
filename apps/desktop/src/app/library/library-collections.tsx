@@ -13,6 +13,7 @@ import type { IndexedChat } from '../artifacts/item-index-snapshot'
 import { $widthClass } from '../redesign/breakpoints'
 import { PageCard } from '../redesign/page-section'
 
+import { ItemSourceButton } from './item-source-button'
 import { chatOfItem, itemOwner } from './library-actions'
 import { type LibraryCopy, useLibraryCopy } from './library-copy'
 import { LibraryRowMenu } from './library-row-menu'
@@ -202,10 +203,13 @@ const ItemTableRow = memo(function ItemTableRow({
         </div>
       </td>
       <td className="library-col-chat">
-        <button className="library-chat-cell" onClick={() => onOpenChat(item)} type="button">
-          <span className="library-chat-title">{chat?.title ?? item.sessionTitle}</span>
-          <span className="library-chat-date">{formatItemTime(item.timestamp)}</span>
-        </button>
+        <div className="library-chat-line">
+          <button className="library-chat-cell" onClick={() => onOpenChat(item)} type="button">
+            <span className="library-chat-title">{chat?.title ?? item.sessionTitle}</span>
+            <span className="library-chat-date">{formatItemTime(item.timestamp)}</span>
+          </button>
+          <ItemSourceButton className="shrink-0" item={item} />
+        </div>
       </td>
       {compact && (
         <td className="library-col-menu">
